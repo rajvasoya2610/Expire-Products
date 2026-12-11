@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expiry Tracker</title>
+<style>
+:root{--bg:#eef1f4;--card:#fff;--ink:#14202b;--mute:#5d6b78;--line:#d8dee4;--red:#b3261e;--redbg:#fde8e6;--amb:#8a5300;--ambbg:#fff1d6;--grn:#17653f;--grnbg:#e1f4ea;--acc:#0b5cad;--accink:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#10171d;--card:#1a232b;--ink:#e8eef3;--mute:#93a3b1;--line:#2c3945;--red:#ff9b92;--redbg:#3b1d1a;--amb:#ffc66b;--ambbg:#3a2a10;--grn:#7fdca7;--grnbg:#14301f;--acc:#6aaeff;--accink:#08121c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:0}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.date{color:var(--mute)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.alert{border-width:2px;border-color:var(--red);background:var(--redbg)}
+.alert h2{margin:0 0 6px;font-size:1.1rem;color:var(--red)}
+.alert ul{margin:0;padding-left:20px}
+.ok{border-color:var(--grn);background:var(--grnbg);color:var(--grn);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.stat{border-radius:10px;padding:10px 12px;border:1px solid var(--line)}
+.stat b{display:block;font-size:1.8rem;line-height:1.1}
+.s-exp{background:var(--redbg);color:var(--red)}.s-soon{background:var(--ambbg);color:var(--amb)}.s-good{background:var(--grnbg);color:var(--grn)}
+.add{display:grid;grid-template-columns:2fr 1.2fr .7fr 1.2fr auto;gap:8px;align-items:end}
+label{font-size:.82rem;color:var(--mute);display:block;margin-bottom:3px}
+input,select,button{font:inherit;color:inherit}
+input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 14px}
+button.pri{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+.bar input{flex:1;min-width:140px}
+.chip.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.item{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-left-width:6px;border-radius:8px;margin-bottom:8px;background:var(--card)}
+.item.expired,.item.today{border-left-color:var(--red)}.item.soon{border-left-color:var(--amb)}.item.good{border-left-color:var(--grn)}
+.info{flex:1;min-width:0}
+.name{font-weight:600;overflow-wrap:anywhere}
+.meta{color:var(--mute);font-size:.88rem}
+.tag{font-size:.82rem;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.expired .tag,.today .tag{background:var(--redbg);color:var(--red)}.soon .tag{background:var(--ambbg);color:var(--amb)}.good .tag{background:var(--grnbg);color:var(--grn)}
+.empty{text-align:center;color:var(--mute);padding:24px}
+.foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--mute);font-size:.88rem}
+.foot select,.foot input{width:auto}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 14px;border-radius:8px;display:none;gap:12px;align-items:center}
+#toast button{padding:4px 10px}
+#warn{display:none;background:var(--ambbg);color:var(--amb);padding:8px 12px;border-radius:8px;margin-bottom:12px}
+@media(max-width:700px){.add{grid-template-columns:1fr 1fr}.add .full{grid-column:1/-1}}
+@media print{.add-panel,.bar,.foot,button,#toast{display:none!important}body{background:#fff;color:#000}}
+textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font:inherit;color:inherit;margin-bottom:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Expiry Tracker</h1><div class="date" id="today"></div></div>
+  <div id="warn"></div>
+
+  <div id="setup" class="panel" hidden>
+    <h2 style="margin-top:0">First-time setup</h2>
+    <p class="meta">Paste the Firebase settings block, then choose a shop code. Employees get an invite link, so they do not need to do this.</p>
+    <label for="cfgText">Firebase settings</label>
+    <textarea id="cfgText" rows="7"></textarea>
+    <label for="codeIn">Shop code (long and secret, like a password)</label>
+    <input id="codeIn" placeholder="e.g. blue-mango-shop-2026">
+    <p id="setupErr" style="color:var(--red)"></p>
+    <button class="pri" id="setupBtn">Save and start</button>
+  </div>
+  <div id="app" hidden>
+  <div id="alertBox"></div>
+
+  <div class="stats">
+    <div class="stat s-exp"><b id="nExp">0</b>Expired / today</div>
+    <div class="stat s-soon"><b id="nSoon">0</b>Expiring soon</div>
+    <div class="stat s-good"><b id="nGood">0</b>Fresh</div>
+  </div>
+
+  <div class="panel add-panel">
+    <div class="add">
+      <div class="full"><label for="fName">Product name</label><input id="fName" placeholder="e.g. Milk 1L"></div>
+      <div><label for="fDate">Expiry date</label><input id="fDate" type="date"></div>
+      <div><label for="fQty">Qty</label><input id="fQty" type="number" min="1" value="1"></div>
+      <div><label for="fPlace">Shelf / place</label><input id="fPlace" placeholder="e.g. Fridge 2"></div>
+      <button class="pri full" id="addBtn">Add product</button>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button class="chip on" data-f="all">All</button>
+    <button class="chip" data-f="remove">Remove now</button>
+    <button class="chip" data-f="soon">Expiring soon</button>
+    <button class="chip" data-f="good">Fresh</button>
+    <input id="search" placeholder="Search product or shelf" aria-label="Search">
+  </div>
+
+  <div id="list"></div>
+
+  <div class="panel foot">
+    <span>Warn me</span>
+    <input id="soonDays" type="number" min="1" max="60" style="width:70px" aria-label="Days before expiry">
+    <span>days before expiry.</span>
+    <button id="exportBtn">Save backup</button>
+    <button id="importBtn">Load backup</button>
+    <button id="printBtn">Print list</button>
+    <button id="inviteBtn">Invite link</button>
+    <input id="inviteOut" readonly hidden style="width:100%;flex-basis:100%" aria-label="Invite link">
+    <input type="file" id="importFile" accept=".json" hidden>
+  </div>
+  </div>
+</div>
+<div id="toast"><span id="toastMsg"></span><button id="undoBtn">Undo</button></div>
+
+<script type="module">
+const $=id=>document.getElementById(id);
+let state={items:[],soon:3};
+let A,F,db,col,metaRef,dbErr=false;
+const LS='expiryShop.v1', CDN='https://www.gstatic.com/firebasejs/10.12.2/';
+function cfgGet(){try{return JSON.parse(localStorage.getItem(LS))}catch(e){return null}}
+function cfgSet(v){try{localStorage.setItem(LS,JSON.stringify(v))}catch(e){}}
+function cleanCode(c){return c.trim().toLowerCase().replace(/[^a-z0-9_-]+/g,'-')}
+function parseCfg(t){
+  const g=k=>(t.match(new RegExp(k+'["\']?\\s*:\\s*["\']([^"\']+)["\']'))||[])[1];
+  const c={apiKey:g('apiKey'),authDomain:g('authDomain'),projectId:g('projectId'),appId:g('appId')};
+  return c.apiKey&&c.projectId?c:null;
+}
+function warnUpdate(msg){
+  const w=$('warn');
+  if(msg){w.textContent=msg;w.style.display='block'}
+  else if(dbErr){w.textContent='Cannot connect to the shop list. Check the internet and the shop code.';w.style.display='block'}
+  else if(!navigator.onLine){w.textContent='No internet. You can see the saved list. Changes will upload when the internet is back.';w.style.display='block'}
+  else w.style.display='none';
+}
+addEventListener('online',()=>warnUpdate());addEventListener('offline',()=>warnUpdate());
+function putItem(it){return F.setDoc(F.doc(col,it.id),{name:it.name,date:it.date,qty:it.qty,place:it.place||''})}
+async function importData(d){
+  for(let i=0;i<d.items.length;i+=400){
+    const w=F.writeBatch(db);
+    d.items.slice(i,i+400).forEach(it=>{if(it&&it.name&&/^\d{4}-\d{2}-\d{2}$/.test(it.date))w.set(F.doc(col,String(it.id||uid())),{name:String(it.name).slice(0,200),date:it.date,qty:Math.max(1,parseInt(it.qty)||1),place:String(it.place||'').slice(0,100)})});
+    await w.commit();
+  }
+  if(d.soon)F.setDoc(metaRef,{soon:Math.min(60,Math.max(1,parseInt(d.soon)||3))});
+}
+async function start(cfg,code){
+  $('setup').hidden=true;$('app').hidden=false;
+  try{[A,F]=await Promise.all([import(CDN+'firebase-app.js'),import(CDN+'firebase-firestore.js')])}
+  catch(e){warnUpdate('Cannot load the app files. Check the internet and reload this page.');return}
+  const app=A.initializeApp(cfg);
+  db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});
+  col=F.collection(db,'shops/'+code+'/items');metaRef=F.doc(db,'shops/'+code+'/meta/settings');
+  F.onSnapshot(col,s=>{state.items=s.docs.map(d=>Object.assign({id:d.id},d.data()));dbErr=false;warnUpdate();render()},()=>{dbErr=true;warnUpdate()});
+  F.onSnapshot(metaRef,s=>{state.soon=(s.data()||{}).soon||3;render()},()=>{});
+}
+$('setupBtn').onclick=()=>{
+  const cfg=parseCfg($('cfgText').value),code=cleanCode($('codeIn').value);
+  if(!cfg){$('setupErr').textContent='Could not read the Firebase settings. Paste the whole block you copied from Firebase.';return}
+  if(code.length<10){$('setupErr').textContent='The shop code needs at least 10 characters. Use a long phrase, for example blue-mango-shop-2026.';return}
+  $('setupErr').textContent='';cfgSet({c:cfg,k:code});start(cfg,code);
+};
+$('inviteBtn').onclick=()=>{
+  const v=cfgGet();if(!v)return;
+  const link=location.origin+location.pathname+'#join='+btoa(JSON.stringify(v));
+  $('inviteOut').hidden=false;$('inviteOut').value=link;$('inviteOut').select();
+  try{navigator.clipboard.writeText(link)}catch(e){}
+};
+let filter='all', last=null, toastTimer=null;
+
+function pad(n){return String(n).padStart(2,'0')}
+function parse(s){const p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2])}
+function daysLeft(s){const t=new Date();return Math.round((parse(s)-new Date(t.getFullYear(),t.getMonth(),t.getDate()))/864e5)}
+function status(it){const d=daysLeft(it.date);return d<0?'expired':d===0?'today':d<=state.soon?'soon':'good'}
+function label(it){
+  const d=daysLeft(it.date);
+  if(d<0)return 'Expired '+(-d)+(d===-1?' day':' days')+' ago';
+  if(d===0)return 'Expires today';
+  if(d===1)return 'Expires tomorrow';
+  return d+' days left';
+}
+function fmt(s){return parse(s).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+
+function render(){
+  $('today').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  if(document.activeElement!==$('soonDays'))$('soonDays').value=state.soon;
+  const items=state.items.slice().sort((a,b)=>a.date.localeCompare(b.date));
+  const urgent=items.filter(i=>['expired','today'].includes(status(i)));
+  const soon=items.filter(i=>status(i)==='soon');
+  $('nExp').textContent=urgent.length;$('nSoon').textContent=soon.length;
+  $('nGood').textContent=items.length-urgent.length-soon.length;
+  document.title=(urgent.length?'('+urgent.length+') ':'')+'Expiry Tracker';
+
+  const box=$('alertBox');box.textContent='';
+  if(urgent.length){
+    const p=el('div','panel alert');p.setAttribute('role','alert');
+    p.appendChild(el('h2','','Take these out now ('+urgent.length+')'));
+    const ul=el('ul');
+    urgent.forEach(i=>ul.appendChild(el('li','',i.name+' x'+i.qty+(i.place?' - '+i.place:'')+' ('+label(i).toLowerCase()+')')));
+    p.appendChild(ul);box.appendChild(p);
+  }else if(items.length){
+    box.appendChild(el('div','panel ok','Nothing to remove today.'));
+  }
+
+  const q=$('search').value.trim().toLowerCase();
+  const shown=items.filter(i=>{
+    const s=status(i);
+    if(filter==='remove'&&!['expired','today'].includes(s))return false;
+    if(filter==='soon'&&s!=='soon')return false;
+    if(filter==='good'&&s!=='good')return false;
+    return !q||(i.name+' '+i.place).toLowerCase().includes(q);
+  });
+  const list=$('list');list.textContent='';
+  if(!shown.length){list.appendChild(el('div','empty',items.length?'No products match.':'No products yet. Add your first product above.'));return}
+  shown.forEach(i=>{
+    const row=el('div','item '+status(i));
+    const info=el('div','info');
+    info.appendChild(el('div','name',i.name));
+    info.appendChild(el('div','meta','Qty '+i.qty+(i.place?' - '+i.place:'')+' - Expires '+fmt(i.date)));
+    const tag=el('span','tag',label(i));
+    const btn=el('button','', ['expired','today'].includes(status(i))?'Removed':'Delete');
+    btn.onclick=()=>removeItem(i.id);
+    row.append(info,tag,btn);list.appendChild(row);
+  });
+}
+
+function removeItem(id){
+  const idx=state.items.findIndex(i=>i.id===id);if(idx<0)return;
+  last=state.items[idx];F.deleteDoc(F.doc(col,id));
+  $('toastMsg').textContent=last.name+' removed from list';
+  $('toast').style.display='flex';clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{$('toast').style.display='none';last=null},6000);
+}
+$('undoBtn').onclick=()=>{if(last){const l=last;last=null;putItem(l)}$('toast').style.display='none'};
+
+function addItem(){
+  const name=$('fName').value.trim(),date=$('fDate').value;
+  if(!name){$('fName').focus();return}
+  if(!date){$('fDate').focus();return}
+  const item={id:uid(),name,date,qty:Math.max(1,parseInt($('fQty').value)||1),place:$('fPlace').value.trim()};
+  putItem(item);$('fName').value='';$('fQty').value=1;$('fName').focus();
+}
+$('addBtn').onclick=addItem;
+['fName','fDate','fQty','fPlace'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')addItem()}));
+
+document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{
+  document.querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));c.classList.add('on');filter=c.dataset.f;render();
+});
+$('search').oninput=render;
+$('soonDays').onchange=()=>{F.setDoc(metaRef,{soon:Math.min(60,Math.max(1,parseInt($('soonDays').value)||3))})};
+
+$('exportBtn').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
+  a.download='expiry-backup-'+new Date().getFullYear()+'-'+pad(new Date().getMonth()+1)+'-'+pad(new Date().getDate())+'.json';
+  a.click();
+};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.items))throw 0;importData(d)}catch(x){alert('This backup file could not be read.')}};
+  r.readAsText(f);e.target.value='';
+};
+$('printBtn').onclick=()=>window.print();
+
+setInterval(render,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+(function(){
+  let v=null;
+  if(location.hash.startsWith('#join=')){
+    try{v=JSON.parse(atob(location.hash.slice(6)));if(!(v.c&&v.c.apiKey&&v.k))v=null;else cfgSet(v)}catch(e){v=null}
+    history.replaceState(null,'',location.pathname);
+  }
+  v=v||cfgGet();
+  if(v&&v.c&&v.k)start(v.c,v.k);else $('setup').hidden=false;
+})();
+</script>
+</body>
+</html>
